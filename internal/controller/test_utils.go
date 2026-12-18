@@ -20,7 +20,7 @@ import (
 	"context"
 	"time"
 
-	. "github.com/onsi/gomega"
+	"github.com/onsi/gomega"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -73,10 +73,10 @@ func (m *TestResourceManager) Cleanup(obj client.Object) {
 	}
 
 	// Wait for deletion
-	Eventually(func() bool {
+	gomega.Eventually(func() bool {
 		err := m.client.Get(m.ctx, namespacedName, obj)
 		return apierrors.IsNotFound(err)
-	}, m.timeout, m.interval).Should(BeTrue())
+	}, m.timeout, m.interval).Should(gomega.BeTrue())
 }
 
 func (m *TestResourceManager) CleanupAll(resources ...client.Object) {
@@ -86,14 +86,14 @@ func (m *TestResourceManager) CleanupAll(resources ...client.Object) {
 }
 
 func (m *TestResourceManager) WaitForResource(namespacedName types.NamespacedName, resource client.Object) {
-	Eventually(func() bool {
+	gomega.Eventually(func() bool {
 		err := m.client.Get(m.ctx, namespacedName, resource)
 		return err == nil
-	}, m.timeout, m.interval).Should(BeTrue())
+	}, m.timeout, m.interval).Should(gomega.BeTrue())
 }
 
 func (m *TestResourceManager) WaitForConfigMapData(namespacedName types.NamespacedName, key string) {
-	Eventually(func() bool {
+	gomega.Eventually(func() bool {
 		configMap := &corev1.ConfigMap{}
 		err := m.client.Get(m.ctx, namespacedName, configMap)
 		if err != nil {
@@ -101,7 +101,7 @@ func (m *TestResourceManager) WaitForConfigMapData(namespacedName types.Namespac
 		}
 		data, exists := configMap.Data[key]
 		return exists && data != "" && data != "null"
-	}, m.timeout, m.interval).Should(BeTrue())
+	}, m.timeout, m.interval).Should(gomega.BeTrue())
 }
 
 func (m *TestResourceManager) GetHomerResources(dashboardName, namespace string) (*corev1.ConfigMap, *appsv1.Deployment, *corev1.Service) {
