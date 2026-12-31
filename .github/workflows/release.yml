@@ -17,7 +17,7 @@ concurrency:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
-  GO_VERSION: '1.26.5'
+  GO_VERSION: '1.26.12'
   # setup-envtest became a separately versioned module after controller-runtime
   # v0.21.0; v0.24.1 is the current supported tool release.
   ENVTEST_TOOL_VERSION: 'v0.24.1'
