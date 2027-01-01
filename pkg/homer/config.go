@@ -1972,9 +1972,35 @@ func buildSidecarCommand(config *DeploymentConfig) string {
 			cmd += "ln -sf " + shellQuote("/config/"+pageKey) + " " + shellQuote("/www/assets/"+pageKey) + " && "
 		}
 	}
-	cmd += buildAssetRefreshCommand(config) + "sleep 5; done"
+	cmd += buildAssetRefreshGuard(config) + "sleep 5; done"
 
 	return cmd
+}
+
+// assetProjectionSignature is a shell expression that identifies the current
+// projected contents of /custom-assets. Kubelet publishes ConfigMap volumes
+// through a ..data symlink whose target is a new timestamped directory on every
+// update, so the symlink listing changes exactly when the assets change. ls is
+// used because readlink is not guaranteed in user-supplied sidecar images.
+const assetProjectionSignature = "$(ls -ld /custom-assets/..data 2>/dev/null)"
+
+// buildAssetRefreshGuard wraps buildAssetRefreshCommand so the poll loop only
+// restores and recopies assets when the projected ConfigMap changed. Refreshing
+// unchanged assets on every five-second poll kept the sidecar busy enough to be
+// throttled by its CPU limit.
+func buildAssetRefreshGuard(config *DeploymentConfig) string {
+	refresh := buildAssetRefreshCommand(config)
+	if config == nil || config.AssetsConfigMapName == "" {
+		return refresh
+	}
+	const signatureFile = "/operator-state/.homer-operator-state/projection"
+	return "homer_assets_sig=\"" + assetProjectionSignature + "\"; " +
+		"if [ -z \"$homer_assets_sig\" ] || [ ! -f '" + signatureFile + "' ] || " +
+		"[ \"$homer_assets_sig\" != \"$(cat '" + signatureFile + "' 2>/dev/null)\" ]; then " +
+		refresh +
+		"if [ -n \"$homer_assets_sig\" ]; then mkdir -p '/operator-state/.homer-operator-state' && " +
+		"printf '%s\\n' \"$homer_assets_sig\" > '" + signatureFile + "'; fi; " +
+		"fi && "
 }
 
 // buildAssetRefreshCommand returns a shell fragment that replaces every
@@ -2015,7 +2041,7 @@ func buildAssetRefreshCommand(config *DeploymentConfig) string {
 			"} && " +
 			"if [ -d /custom-assets ]; then " +
 			"stage_tree() { " +
-			"for entry in \"$1\"/* \"$1\"/.[!.]* \"$1\"/..?*; do " +
+			"for entry in \"$1\"/* \"$1\"/.[!.]*; do " +
 			"[ -f \"$entry\" ] || [ -d \"$entry\" ] || continue; " +
 			"if [ -d \"$entry\" ]; then stage_tree \"$entry\" \"$2${entry##*/}/\"; " +
 			"else stage_asset \"$entry\" \"$2${entry##*/}\"; fi; " +

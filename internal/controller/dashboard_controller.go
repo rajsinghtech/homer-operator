@@ -286,7 +286,10 @@ func (r *DashboardReconciler) resourceDiffers(ctx context.Context, desired, exis
 			!reflect.DeepEqual(desired.BinaryData, existingConfigMap.BinaryData)
 	case *appsv1.Deployment:
 		existingDeployment, ok := existing.(*appsv1.Deployment)
-		return !ok || r.deploymentSpecsDiffer(ctx, desired, existingDeployment)
+		if !ok {
+			return true
+		}
+		return r.deploymentNeedsUpdate(ctx, desired, existingDeployment)
 	case *corev1.Service:
 		existingService, ok := existing.(*corev1.Service)
 		return !ok || serviceSpecsDiffer(desired, existingService)
@@ -325,6 +328,42 @@ func serviceSpecsDiffer(desired, existing *corev1.Service) bool {
 	}
 
 	return false
+}
+
+// deploymentNeedsUpdate reports whether the live Deployment differs from what
+// the API server would store for the desired Deployment.
+//
+// Comparing the desired spec directly with the live spec fights admission
+// controllers that mutate Deployments on write (for example a policy that pins
+// an image tag or injects a sidecar). The write is mutated again, the owned
+// Deployment event requeues the Dashboard, and the cycle repeats as fast as the
+// API server allows. A server-side apply dry run sends the desired spec through
+// defaulting and mutating admission without persisting it, so its result is
+// what the live object looks like when it is already up to date.
+func (r *DashboardReconciler) deploymentNeedsUpdate(ctx context.Context, desired, existing *appsv1.Deployment) bool {
+	if preview, ok := r.previewDeploymentAdmission(ctx, desired, existing); ok {
+		return r.deploymentSpecsDiffer(ctx, preview, existing)
+	}
+	return r.deploymentSpecsDiffer(ctx, desired, existing)
+}
+
+const deploymentFieldOwner = "homer-operator"
+
+// previewDeploymentAdmission returns the Deployment the API server would store
+// for desired, including defaulting and mutating admission, without writing it.
+func (r *DashboardReconciler) previewDeploymentAdmission(ctx context.Context, desired, existing *appsv1.Deployment) (*appsv1.Deployment, bool) {
+	preview := desired.DeepCopy()
+	preview.SetGroupVersionKind(appsv1.SchemeGroupVersion.WithKind("Deployment"))
+	preview.SetResourceVersion("")
+	preview.SetUID("")
+	// Keep metadata carried over from the live object out of the preview so the
+	// dry run cannot be rejected for ownership conflicts.
+	preview.SetOwnerReferences(existing.OwnerReferences)
+	if err := r.Patch(ctx, preview, client.Apply, client.DryRunAll, client.FieldOwner(deploymentFieldOwner), client.ForceOwnership); err != nil {
+		log.FromContext(ctx).V(1).Info("Deployment dry-run preview failed, comparing desired spec directly", "error", err.Error(), "name", desired.Name)
+		return nil, false
+	}
+	return preview, true
 }
 
 // deploymentSpecsDiffer compares deployment specs semantically, ignoring metadata changes
@@ -1258,6 +1297,14 @@ func (r *DashboardReconciler) createOrUpdateResources(ctx context.Context, resou
 			resource.SetResourceVersion(newResource.GetResourceVersion())
 			if desiredService, ok := resource.(*corev1.Service); ok {
 				preserveServiceFields(desiredService, newResource.(*corev1.Service))
+			}
+			// Another resource in the list can require an update while the
+			// Deployment is already current. Rewriting it anyway would undo
+			// admission mutations and roll the pods on every such update.
+			if desiredDeployment, ok := resource.(*appsv1.Deployment); ok {
+				if existingDeployment, ok := newResource.(*appsv1.Deployment); ok && !r.deploymentNeedsUpdate(ctx, desiredDeployment, existingDeployment) {
+					continue
+				}
 			}
 			if configMap, ok := resource.(*corev1.ConfigMap); ok {
 				err = utils.UpdateConfigMapWithRetry(ctx, r.Client, configMap, dashboardName)
