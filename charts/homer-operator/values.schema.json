@@ -38,6 +38,9 @@
         "enableGatewayAPI": {
           "type": "boolean"
         },
+        "watchSecrets": {
+          "type": "boolean"
+        },
         "leaderElection": {
           "type": "object",
           "additionalProperties": false,

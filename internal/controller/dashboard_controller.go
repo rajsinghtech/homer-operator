@@ -62,8 +62,11 @@ type DashboardReconciler struct {
 	client.Client
 	Scheme           *runtime.Scheme
 	EnableGatewayAPI bool
-	HomerImage       string
-	ConfigSyncImage  string
+	// DisableSecretWatch skips the cluster-wide Secret watch. Pair it with
+	// ClientOptions(false), or the first Secret read starts the same informer.
+	DisableSecretWatch bool
+	HomerImage         string
+	ConfigSyncImage    string
 	// ClusterManager is an optional injected manager used by direct callers and
 	// tests. Production reconciliation keeps managers isolated per Dashboard in
 	// clusterManagers so same-named remote clusters cannot share state.
@@ -916,6 +919,16 @@ func validateSmartCardSecretReferences(dashboard *homerv1alpha1.Dashboard) error
 	return nil
 }
 
+// ClientOptions returns the manager client options for the chosen Secret mode.
+// Without the watch, referenced Secrets are read straight from the API server,
+// which needs only get on those Secrets instead of cluster-wide list and watch.
+func ClientOptions(watchSecrets bool) client.Options {
+	if watchSecrets {
+		return client.Options{}
+	}
+	return client.Options{Cache: &client.CacheOptions{DisableFor: []client.Object{&corev1.Secret{}}}}
+}
+
 // SetupWithManager sets up the controller with the Manager.
 func (r *DashboardReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	builder := ctrl.NewControllerManagedBy(mgr).
@@ -942,8 +955,10 @@ func (r *DashboardReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	}
 
 	// Watch secrets for multi-cluster kubeconfig changes
-	builder = builder.Watches(&corev1.Secret{},
-		handler.EnqueueRequestsFromMapFunc(r.findDashboardsForSecret))
+	if !r.DisableSecretWatch {
+		builder = builder.Watches(&corev1.Secret{},
+			handler.EnqueueRequestsFromMapFunc(r.findDashboardsForSecret))
+	}
 
 	// Watch Services for discovery
 	builder = builder.Watches(&corev1.Service{},
