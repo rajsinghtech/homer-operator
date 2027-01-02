@@ -23,6 +23,10 @@ fullnameOverride: ""
 # Operator configuration
 operator:
   enableGatewayAPI: false
+  # Watch Secrets in all namespaces. When false, the chart grants no Secret
+  # access: Dashboards that reference Secrets need a Role granting get on them,
+  # and Secret changes are picked up on the periodic reconcile.
+  watchSecrets: true
   leaderElection:
     enabled: true
   # Metrics configuration. Secured directly by controller-runtime's built-in

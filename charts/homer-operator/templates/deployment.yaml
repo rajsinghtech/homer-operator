@@ -63,6 +63,9 @@ spec:
         {{- if .Values.operator.enableGatewayAPI }}
         - --enable-gateway-api
         {{- end }}
+        {{- if eq (toString .Values.operator.watchSecrets) "false" }}
+        - --watch-secrets=false
+        {{- end }}
         - --homer-image={{ include "homer-operator.homerImage" . }}
         - --config-sync-image={{ .Values.homer.configSyncImage }}
         {{- $envVars := include "homer-operator.env" . }}

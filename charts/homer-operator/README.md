@@ -48,6 +48,7 @@ The following table lists the configurable parameters of the Homer Operator char
 | `image.digest` | Immutable operator image digest; takes precedence over `image.tag` | `""` |
 | `image.pullPolicy` | Image pull policy | `Always` |
 | `operator.enableGatewayAPI` | Enable Gateway API support | `false` |
+| `operator.watchSecrets` | Watch Secrets in all namespaces; `false` drops the cluster-wide Secret permission | `true` |
 | `operator.leaderElection.enabled` | Enable controller leader election | `true` |
 | `homer.image.repository` | Homer dashboard image repository | `b4bz/homer` |
 | `homer.image.tag` | Homer dashboard image tag | `latest` |

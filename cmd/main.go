@@ -62,6 +62,7 @@ func main() {
 	var secureMetrics bool
 	var enableHTTP2 bool
 	var enableGatewayAPI bool
+	var watchSecrets bool
 	var leaderElectionID string
 	var homerImage string
 	var configSyncImage string
@@ -72,6 +73,8 @@ func main() {
 	flag.BoolVar(&secureMetrics, "metrics-secure", false, "Serve metrics securely")
 	flag.BoolVar(&enableHTTP2, "enable-http2", false, "Enable HTTP/2")
 	flag.BoolVar(&enableGatewayAPI, "enable-gateway-api", false, "Enable Gateway API support")
+	flag.BoolVar(&watchSecrets, "watch-secrets", true,
+		"Watch Secrets in all namespaces; when false, referenced Secrets are read directly on each reconcile")
 	flag.StringVar(&homerImage, "homer-image", "b4bz/homer:latest", "Homer dashboard container image")
 	flag.StringVar(&configSyncImage, "config-sync-image", "alpine:3.18", "Config-sync sidecar container image")
 	opts := newLogOptions(flag.CommandLine)
@@ -110,6 +113,7 @@ func main() {
 
 	mgr, err := ctrl.NewManager(ctrl.GetConfigOrDie(), ctrl.Options{
 		Scheme:                 scheme,
+		Client:                 controller.ClientOptions(watchSecrets),
 		Metrics:                metricsServerOptions,
 		HealthProbeBindAddress: probeAddr,
 		LeaderElection:         enableLeaderElection,
@@ -121,11 +125,12 @@ func main() {
 	}
 
 	if err = (&controller.DashboardReconciler{
-		Client:           mgr.GetClient(),
-		Scheme:           mgr.GetScheme(),
-		EnableGatewayAPI: enableGatewayAPI,
-		HomerImage:       homerImage,
-		ConfigSyncImage:  configSyncImage,
+		Client:             mgr.GetClient(),
+		Scheme:             mgr.GetScheme(),
+		EnableGatewayAPI:   enableGatewayAPI,
+		DisableSecretWatch: !watchSecrets,
+		HomerImage:         homerImage,
+		ConfigSyncImage:    configSyncImage,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "Dashboard")
 		os.Exit(1)

@@ -71,6 +71,8 @@ rules:
   - get
   - patch
   - update
+{{- /* toString: an unset value, as with --reuse-values, keeps the default. */}}
+{{- if ne (toString .Values.operator.watchSecrets) "false" }}
 - apiGroups:
   - ""
   resources:
@@ -79,6 +81,7 @@ rules:
   - get
   - list
   - watch
+{{- end }}
 - apiGroups:
   - ""
   resources:

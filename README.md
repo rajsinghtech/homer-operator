@@ -1050,6 +1050,29 @@ create a separate `homer.rajsingh.info/source-cluster` annotation. The source
 annotation is used internally for deterministic item cleanup and for optional
 cluster suffixes/tags in the generated Homer configuration.
 
+### Running Without Cluster-Wide Secret Access
+
+The operator watches Secrets in all namespaces by default. Set
+`operator.watchSecrets=false` to drop that permission. Dashboards that use
+`spec.secrets` or `spec.remoteClusters` then need `get` on the Secrets they
+reference, granted to the operator's ServiceAccount:
+
+```yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: homer-operator-secrets
+  namespace: <secret-namespace>
+rules:
+- apiGroups: [""]
+  resources: ["secrets"]
+  resourceNames: ["remote-cluster-kubeconfig"]
+  verbs: ["get"]
+```
+
+Secret changes are then picked up on the periodic reconcile, within about five
+minutes, instead of immediately.
+
 ### Security Considerations
 
 - Use read-only service accounts with minimal RBAC permissions
